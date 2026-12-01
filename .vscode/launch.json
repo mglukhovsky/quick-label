@@ -1,0 +1,24 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:quick-label}",
+            "name": "Debug QuickLabel",
+            "target": "QuickLabel",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug QuickLabel"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:quick-label}",
+            "name": "Release QuickLabel",
+            "target": "QuickLabel",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release QuickLabel"
+        }
+    ]
+}

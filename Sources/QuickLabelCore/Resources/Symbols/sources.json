@@ -1,0 +1,47 @@
+[
+  {
+    "package": "@fortawesome/fontawesome-free",
+    "version": "6.7.2",
+    "url": "https://registry.npmjs.org/@fortawesome/fontawesome-free/-/fontawesome-free-6.7.2.tgz",
+    "sha512": "JUOtgFW6k9u4Y+xeIaEiLr3+cjoUPiAuLXoyKOJSia6Duzb7pq+A76P9ZdPDoAoxHdHzq6gE9/jKBGXlZT8FbA==",
+    "font": "package/webfonts/fa-solid-900.ttf",
+    "fontName": "FontAwesome6Free-Solid",
+    "count": 1402
+  },
+  {
+    "package": "material-symbols",
+    "version": "0.49.0",
+    "url": "https://registry.npmjs.org/material-symbols/-/material-symbols-0.49.0.tgz",
+    "sha512": "3yFCfEA1+gZPsTJYXWbEmNgxvm0pFpXuVIyUMJzjajMGpZ5vOTPan4p8VO1x0pIAE2fPmf/N9ZZuGiFfTyLF3Q==",
+    "font": "package/material-symbols-rounded.woff2",
+    "fontName": "MaterialSymbolsRounded-Regular",
+    "count": 4304
+  },
+  {
+    "package": "bootstrap-icons",
+    "version": "1.13.2",
+    "url": "https://registry.npmjs.org/bootstrap-icons/-/bootstrap-icons-1.13.2.tgz",
+    "sha512": "fAU1Ly3dH7hwRg+CB8EZ0Vl0fF80zgXHeUVJyfUOKzoURr+TbwISbCW5tKUoQLERaWYG2emTCybcPbD96hdD1A==",
+    "font": "package/font/fonts/bootstrap-icons.woff",
+    "fontName": "bootstrap-icons",
+    "count": 2078
+  },
+  {
+    "package": "@tabler/icons-webfont",
+    "version": "3.54.0",
+    "url": "https://registry.npmjs.org/@tabler/icons-webfont/-/icons-webfont-3.54.0.tgz",
+    "sha512": "VBHJUf5l0RW+jazg112iD26FEFymcA2g+NYG/4CB2hH1K+PtNm0Ms7o0Mv3NbpoVeNW94XaJhriqBfcZCMcEOw==",
+    "font": "package/dist/fonts/tabler-icons.ttf",
+    "fontName": "tabler-icons",
+    "count": 5589
+  },
+  {
+    "package": "@phosphor-icons/web",
+    "version": "2.1.2",
+    "url": "https://registry.npmjs.org/@phosphor-icons/web/-/web-2.1.2.tgz",
+    "sha512": "rPAR9o/bEcp4Cw4DEeZHXf+nlGCMNGkNDRizYHM47NLxz9vvEHp/Tt6FMK1NcWadzw/pFDPnRBGi/ofRya958A==",
+    "font": "package/src/regular/Phosphor.ttf",
+    "fontName": "Phosphor",
+    "count": 1512
+  }
+]
