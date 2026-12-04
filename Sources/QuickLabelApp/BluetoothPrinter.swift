@@ -202,7 +202,7 @@ final class BluetoothPrinter: NSObject,
         }
         guard let uuid = IOBluetoothSDPUUID(uuid16: 0x1101),
               let service = device.getServiceRecord(for: uuid) else {
-            fail("The printer has no cached serial service. Pair it again in System Settings > Bluetooth.")
+            fail("The printer's Bluetooth serial service is unavailable. Use Refresh list in the printer menu, then try again. If it still fails, turn the printer off and on; pair it again in System Settings > Bluetooth only if needed.")
             return
         }
         var channelID: BluetoothRFCOMMChannelID = 0

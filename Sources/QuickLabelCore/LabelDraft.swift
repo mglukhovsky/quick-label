@@ -171,6 +171,8 @@ public struct LabelDraft: Codable, Equatable, Sendable {
     public var basicLines = [BasicTextLine(text: "MONOLITH")]
     public var title = "MONOLITH"
     public var detail = "DETAIL"
+    public var titleFontSize: Double?
+    public var detailFontSize: Double?
     public var titleBold = true
     public var detailBold = true
     public var titleItalic = false
@@ -215,6 +217,7 @@ public struct LabelDraft: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case template, basicLines, title, detail, titleBold, detailBold
+        case titleFontSize, detailFontSize
         case titleItalic, detailItalic, titleUnderline, detailUnderline
         case leftEndpoint, rightEndpoint, direction, converterVerticalLayout, converterArrowFontSize, tapeWidth, typeface
         case converterArrowOffsetPoints
@@ -257,6 +260,8 @@ public struct LabelDraft: Codable, Equatable, Sendable {
         }
         title = try values.decode(String.self, forKey: .title)
         detail = try values.decode(String.self, forKey: .detail)
+        titleFontSize = try values.decodeIfPresent(Double.self, forKey: .titleFontSize)
+        detailFontSize = try values.decodeIfPresent(Double.self, forKey: .detailFontSize)
         leftEndpoint = try values.decode(String.self, forKey: .leftEndpoint)
         rightEndpoint = try values.decode(String.self, forKey: .rightEndpoint)
         direction = try values.decode(LabelDirection.self, forKey: .direction)
@@ -292,9 +297,9 @@ public struct LabelDraft: Codable, Equatable, Sendable {
     }
 
     public func validateFontSizeOverrides() throws {
-        for line in basicLines {
-            if let size = line.fontSize, !size.isFinite || !BasicTextLine.fontSizeRange.contains(size) {
-                throw BrotherPrinterError("Row font sizes must be between 6 and 48 pt, or unset to use the global size.")
+        for sizeOverride in basicLines.map(\.fontSize) + [titleFontSize, detailFontSize] {
+            if let size = sizeOverride, !size.isFinite || !BasicTextLine.fontSizeRange.contains(size) {
+                throw BrotherPrinterError("Row font sizes must be between 6 and 48 pt, or unset to use the default size.")
             }
         }
         if let size = converterArrowFontSize, !size.isFinite || !Self.arrowFontSizeRange.contains(size) {
@@ -341,9 +346,11 @@ public struct LabelDraft: Codable, Equatable, Sendable {
             }
         case .titleDetail:
             [
-                LabelLine(text: title, sizeFactor: 1.3, bold: titleBold, italic: titleItalic, underline: titleUnderline,
+                LabelLine(text: title, sizeFactor: 1.3, bold: titleBold, fontSize: titleFontSize,
+                          italic: titleItalic, underline: titleUnderline,
                           letterSpacingPoints: letterSpacingPoints),
-                LabelLine(text: detail, sizeFactor: 0.72, bold: detailBold, italic: detailItalic, underline: detailUnderline,
+                LabelLine(text: detail, sizeFactor: 0.72, bold: detailBold, fontSize: detailFontSize,
+                          italic: detailItalic, underline: detailUnderline,
                           letterSpacingPoints: letterSpacingPoints)
             ]
         case .converter:

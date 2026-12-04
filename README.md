@@ -35,6 +35,12 @@ replace a PDF document on each edit. PDF export still uses the same drawing code
 Label content and the preview occupy the main editor, with tighter section spacing.
 Below the preview, **Typography** and **Padding** share an equal-width row with
 a vertical divider. **Tape settings** sits below **Printer** in the left sidebar.
+Printer and Tape settings stay pinned in a lightly tinted bottom panel; templates,
+presets, and recent labels scroll independently above it.
+Operation errors appear in a separate, dismissible pane immediately above that panel.
+Its height adapts to the message; very long messages scroll inside the error pane
+instead of pushing either column out of the window. Use **X** to dismiss the message;
+dismissal does not reset a connection or retry a job.
 
 **Basic text** starts with one line. Use **+ Add line** to add more and the minus
 buttons to remove lines. There is no fixed line limit; text that cannot fit blocks
@@ -45,18 +51,22 @@ new rows inherit the preceding row's formatting. Title and detail have independe
 groups too; Converter has one group for both endpoints. Existing labels
 retain their previous formatting when loaded. Strikethrough is no longer applied,
 including on previously saved labels.
-Beside the icons, each Basic text row has an optional **6–48 pt** font-size override. Leave it blank
-(`Default`) to inherit the global size or automatic sizing. Overrides stay fixed
+Beside the icons, each Basic text, Title, and Detail row has an optional
+**6–48 pt** font-size override. Leave it blank (`Default`) to inherit the template's
+default sizing. Title/detail retain their usual relative sizes when unset.
+Overrides stay fixed
 even with **Scale to fit**; only rows without overrides scale into the remaining
 height. An oversized fixed row blocks printing and export instead of being shrunk.
 Clear the field to restore inheritance. Overrides are saved with drafts, presets,
 and recents; older labels and newly added rows have no override.
 
-The **Typography** section contains typeface, numeric font size, **Scale to fit**,
+The **Typography** section contains typeface, numeric **Default font size**, **Scale to fit**,
 **Line spacing**, and **Letter spacing**.
+Typeface and Default font size share the first row; line spacing and letter spacing share
+the second. Scale to fit stays in the section header.
 Scale to fit shows the calculated base size; turn it off to enter a size from
 6–48 pt or use the 0.5 pt stepper. Title/detail
-labels retain their relative size difference. Editor sections are separated by
+labels retain their relative size difference unless overridden per row. Editor sections are separated by
 horizontal rules rather than rounded panels. The tape dropdown includes converted decimal
 inches in parentheses, for example **12 mm (0.47 in)**.
 
@@ -135,6 +145,13 @@ Defaults are 2 mm horizontally and 1 mm vertically,
 including when loading older saved labels. Padding is saved in drafts and presets
 and is reflected in preview, export, and printing.
 
+Hover over Padding or focus one of its numeric fields to show a dotted padding
+frame and a vertical-offset marker on the preview. The marker uses the same
+360 dpi rounding as printing; the preview text itself remains unshifted.
+These guides disappear when neither hovered nor focused and never appear in
+exported PDFs or printed labels. At zero padding, the frame shows the printer-safe
+minimums; excessive padding collapses the available area instead of drawing an inverted frame.
+
 Reduce horizontal padding to shorten labels, down to the 27 mm minimum cut length.
 Reduce vertical padding to give Auto size more room for larger text; fixed-size text
 remains centered on the selected tape. Zero means the smallest printer-safe margins,
@@ -165,6 +182,10 @@ on the tested printer to obtain valid loaded-tape information. A mismatched cass
 unsupported media, printer error, or failed connection prevents the job from being sent.
 The last displayed tape check is a snapshot, not a claim of a persistent connection;
 every print job checks again.
+If macOS temporarily returns no cached serial service, use **Refresh list**, then
+retry. This error happens before opening the printer channel or sending data and
+does not necessarily mean pairing is broken. If it persists, power-cycle the printer;
+re-pair in System Settings only if needed.
 
 Direct printing supports laminated TZe tape in 3.5, 6, 9, 12, 18, 24, and 36 mm
 widths, 1–99 copies, and individual cuts or a half-cut peel-off strip with a final
@@ -185,8 +206,8 @@ without sending data. If closure remains unconfirmed, Quick Label blocks another
 connection and offers **Reset connection** in the sidebar. Reset explicitly
 disconnects this printer's Bluetooth link, including other apps; it never resends
 a label. Close P-touch Editor before retrying, and inspect any possibly printed label.
-If reset fails, turn the printer off and on, then refresh. Printer errors appear
-only in the sidebar and wrap to its width.
+If reset fails, turn the printer off and on, then refresh. Operation errors appear
+only in the dismissible sidebar error pane and wrap to its width.
 
 Protocol source: Brother's
 [Raster Command Reference](https://download.brother.com/welcome/docp100407/cv_ptp900_eng_raster_102.pdf).

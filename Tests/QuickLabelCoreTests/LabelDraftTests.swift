@@ -655,6 +655,7 @@ struct LabelDraftTests {
         #expect(!draft.converterVerticalLayout)
         #expect(draft.converterArrowFontSize == nil)
         #expect(draft.converterArrowOffsetPoints == 0)
+        #expect(draft.titleFontSize == nil && draft.detailFontSize == nil)
         #expect(draft.lineSpacingPoints == nil && draft.letterSpacingPoints == 0)
         let layout = LabelLayoutEngine.layout(for: draft)
         #expect(layout.lines.allSatisfy { NSFontManager.shared.traits(of: $0.font).contains(.boldFontMask) == bold })
@@ -721,6 +722,69 @@ struct LabelDraftTests {
         let inherited = LabelLayoutEngine.layout(for: draft)
         #expect(inherited.lines[0].font.pointSize == CGFloat(inherited.baseFontSize))
         #expect(try BrotherRasterRenderer.render(draft).rasterLines != original.rasterLines)
+    }
+
+    @Test
+    func titleDetailFontOverridesPersistAndStayFixed() throws {
+        var draft = LabelDraft()
+        draft.template = .titleDetail
+        draft.tapeWidth = .mm24
+        draft.titleFontSize = 18
+        draft.detailFontSize = 9
+        let original = try BrotherRasterRenderer.render(draft)
+        #expect(LabelLayoutEngine.layout(for: draft).lines.map(\.font.pointSize) == [18, 9])
+        #expect(try !pdfInkBounds(LabelPDFRenderer.render(LabelLayoutEngine.layout(for: draft))).rows.isEmpty)
+        #expect(try JSONDecoder().decode(LabelDraft.self, from: JSONEncoder().encode(draft)) == draft)
+
+        draft.autoFontSize = false
+        draft.fontSize = 20
+        #expect(try BrotherRasterRenderer.render(draft).rasterLines == original.rasterLines)
+        draft.titleFontSize = nil
+        draft.detailFontSize = nil
+        let inherited = LabelLayoutEngine.layout(for: draft)
+        #expect(abs(inherited.lines[0].font.pointSize - 26) < 0.001)
+        #expect(abs(inherited.lines[1].font.pointSize - 14.4) < 0.001)
+        #expect(try BrotherRasterRenderer.render(draft).rasterLines != original.rasterLines)
+
+        draft.titleFontSize = 48
+        draft.detailFontSize = 48
+        draft.autoFontSize = true
+        #expect(LabelLayoutEngine.layout(for: draft).overflowsTape)
+        #expect(throws: BrotherPrinterError.self) { try BrotherRasterRenderer.render(draft) }
+    }
+
+    @Test(arguments: [true, false])
+    func titleDetailMixedFontSizesScaleOnlyTheUnspecifiedRow(titleIsFixed: Bool) throws {
+        var draft = LabelDraft()
+        draft.template = .titleDetail
+        draft.tapeWidth = .mm24
+        let automatic = LabelLayoutEngine.layout(for: draft)
+        draft.titleFontSize = titleIsFixed ? 18 : nil
+        draft.detailFontSize = titleIsFixed ? nil : 18
+        let layout = LabelLayoutEngine.layout(for: draft)
+        let fixedIndex = titleIsFixed ? 0 : 1
+        let inheritedIndex = titleIsFixed ? 1 : 0
+        #expect(layout.lines[fixedIndex].font.pointSize == 18)
+        let inheritedSize = CGFloat(layout.baseFontSize) * (titleIsFixed ? 0.72 : 1.3)
+        #expect(abs(layout.lines[inheritedIndex].font.pointSize - inheritedSize) < 0.001)
+        #expect(layout.baseFontSize != automatic.baseFontSize)
+        #expect(!layout.overflowsTape)
+        #expect(try !BrotherRasterRenderer.render(draft).rasterLines.isEmpty)
+    }
+
+    @Test(arguments: [5.9, 48.1, Double.infinity, Double.nan])
+    func invalidTitleDetailFontOverridesCannotLoadOrPrint(size: Double) throws {
+        for key in [\LabelDraft.titleFontSize, \LabelDraft.detailFontSize] {
+            var draft = LabelDraft()
+            draft.template = .titleDetail
+            draft.basicLines = []
+            draft[keyPath: key] = size
+            #expect(throws: BrotherPrinterError.self) { try BrotherRasterRenderer.render(draft) }
+            if size.isFinite {
+                let data = try JSONEncoder().encode(draft)
+                #expect(throws: BrotherPrinterError.self) { try JSONDecoder().decode(LabelDraft.self, from: data) }
+            }
+        }
     }
 
     @Test

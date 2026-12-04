@@ -26,7 +26,7 @@ These are implementation choices and supporting features, separate from the core
 | Feature | Current design |
 | --- | --- |
 | Minimum OS | macOS 14 or later. |
-| Font size | Always-visible numeric **6–48 pt** entry with a 0.5 pt stepper and **Scale to fit** checkbox. No slider. |
+| Default font size | Always-visible numeric **6–48 pt** entry with a 0.5 pt stepper and **Scale to fit** checkbox. No slider. Basic text, Title, and Detail rows can override it with fixed 6–48 pt sizes. |
 | Line spacing | Optional 0–72 pt gap between row boxes. Blank preserves automatic spacing; 0 removes the extra gap. |
 | Letter spacing | −5–20 pt tracking, default 0. Negative values tighten character gaps without squeezing glyphs. |
 | Padding | Horizontal and vertical mm per side, 0.1 mm steps and Reset padding. Defaults: 2 mm horizontal, 1 mm vertical. Includes the print-only vertical offset, which Reset padding leaves unchanged. Saved with labels/presets. Zero uses printer-safe minimums. |
@@ -39,7 +39,7 @@ These are implementation choices and supporting features, separate from the core
 | Initial media scope | Laminated TZe tape. |
 | Physical length limits | Automatic length, minimum 27 mm for cutting; maximum 1,000 mm. |
 | Label calibration | In Padding: saved vertical offset per label, in mm. Width changes load defaults: −0.6 mm for 12 mm, 0 mm for untested widths. Print only; preview/export remain centered. |
-| Live preview | Redraw in place while typing, without reloading a PDF document. |
+| Live preview | Redraw in place while typing, without reloading a PDF document. Hovering/focusing Padding shows a dotted padding frame and print-offset marker; guides never print or export. |
 
 ## Wireframe
 
@@ -54,8 +54,8 @@ This is a static Markdown representation of the interactive wireframe. It preser
 | **Recent labels** · **Clear all** · collapse arrow; MONOLITH with remove X | **Direction:** `↔` selected · `→` · `←` · **B / I / U** |
 | **Printer:** PT-P910BT · 12 mm TZe (last checked tape) | **Label preview:** **USB-A ↔ USB-C** |
 | **Printer dropdown:** Bluetooth: PT-P910BT · **…** actions menu | **Dimensions:** Automatic length × 12 mm. Preview scaled to fit. |
-| **… menu:** Refresh list · Bluetooth settings… | **Typography (left half):** Typeface System · Font size · Scale to fit · Line spacing · Letter spacing |
-| **Check printer** · wrapped connection errors · **Reset connection** when needed | **Padding (right half, same row):** Horizontal 2 mm · Vertical 1 mm · Vertical offset −0.6 mm · **Reset padding** |
+| **… menu:** Refresh list · Bluetooth settings… | **Typography (left half):** Typeface System · Default font size · Scale to fit · Line spacing · Letter spacing |
+| **Check printer** · **Reset connection** when needed | **Padding (right half, same row):** Horizontal 2 mm · Vertical 1 mm · Vertical offset −0.6 mm · **Reset padding** |
 | **Tape settings:** Width 12 mm (0.47 in) · Copies 1 · Cutting Individual labels | |
 | | **PDF** · **Print label** (Command-P) |
 
@@ -64,13 +64,20 @@ Editor sections use compact spacing and horizontal separators, without rounded
 panel borders. Typography and Padding sit side by side below the preview, each
 using half the available width, separated by a vertical rule. Tape settings is
 below Printer in the sidebar; its settings still belong to the current label.
+Printer and Tape settings are pinned at the bottom in a tinted panel with a top
+separator. Templates, presets, and recent labels scroll independently above it.
+Operation errors temporarily occupy a second fixed pane immediately above Printer,
+with an X dismiss button and message-dependent height. Very long errors scroll
+within that pane without displacing either column outside the window.
+Typography pairs typeface with Default font size on its first row, and line spacing with
+letter spacing on its second row. Scale to fit is in the Typography header.
 
 ### Template behavior
 
 | Template | Inputs | Label layout |
 | --- | --- | --- |
 | Basic text | One or more text rows, each with B/I/U icons and an optional 6–48 pt size; plus adds a row, minus removes one. | Lines are centered together. Blank rows are omitted. New rows inherit the preceding row's formatting and use the global size. |
-| Title + detail | Title; detail; independent B/I/U controls. | A title with a smaller secondary line. |
+| Title + detail | Title; detail; independent B/I/U controls and optional 6–48 pt sizes per row. | A title with a smaller secondary line by default. Explicit row sizes remain fixed with Scale to fit; blank restores the template's relative sizing. |
 | Converter | Endpoints; direction; Vertical layout; optional Arrow size; Arrow offset in pt; shared B/I/U for the endpoint text | Horizontal by default. Vertical layout stacks top text, upright arrow, and bottom text; endpoint text stays horizontal. |
 
 ### Interactions
@@ -128,7 +135,7 @@ protected at zero padding.
 
 ### Feedback and validation
 
-- Indicate the selected connection; show wrapped connection errors only in the Printer sidebar.
+- Indicate the selected connection; show wrapped operation errors in a dismissible fixed pane above Printer.
 - Recover confirmed closed connections; offer an explicit Bluetooth reset when closure is unconfirmed. Never resend automatically.
 - Check loaded tape before printing and flag a mismatch.
 - If an explicit font size cannot fit, prompt for Auto sizing, a smaller font, or wider tape.

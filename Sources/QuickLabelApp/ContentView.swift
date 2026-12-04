@@ -16,11 +16,15 @@ private struct RecentLabel: Codable, Equatable, Identifiable {
 }
 
 struct ContentView: View {
+    private enum PaddingField: Hashable { case horizontal, vertical, offset }
+
     @Environment(BluetoothPrinter.self) private var bluetooth
     @State private var draft = Self.loadDraft()
     @State private var presets = Self.load([SavedPreset].self, from: "savedPresets") ?? []
     @State private var recents = Self.load([RecentLabel].self, from: "recentLabels") ?? []
     @State private var isFontSizeEntryValid = true
+    @State private var isTitleFontSizeEntryValid = true
+    @State private var isDetailFontSizeEntryValid = true
     @State private var isArrowFontSizeEntryValid = true
     @State private var isArrowOffsetEntryValid = true
     @State private var isLineSpacingEntryValid = true
@@ -31,6 +35,7 @@ struct ContentView: View {
     @State private var isVerticalPaddingEntryValid = true
     @State private var paddingResetID = UUID()
     @State private var calibrationResetID = UUID()
+    @State private var isPaddingHovered = false
     @State private var queues: [PrinterQueue] = []
     @State private var selectedPrinterID = ""
     @State private var outcomeMessage: String?
@@ -43,8 +48,20 @@ struct ContentView: View {
     @State private var isPreparingPrint = false
     @State private var areRecentsExpanded = true
     @FocusState private var focusedBasicLineID: UUID?
+    @FocusState private var focusedPaddingField: PaddingField?
+
+    init(errorMessage: String? = nil) {
+        _outcomeMessage = State(initialValue: errorMessage)
+        _isPrinterMessageError = State(initialValue: errorMessage != nil)
+    }
 
     private var layout: LabelLayout { LabelLayoutEngine.layout(for: draft) }
+    private var paddingGuides: LabelPaddingGuides? {
+        guard isPaddingHovered || focusedPaddingField != nil else { return nil }
+        return LabelPaddingGuides(horizontalMillimeters: draft.horizontalPaddingMillimeters,
+                                  verticalMillimeters: draft.verticalPaddingMillimeters,
+                                  offsetMillimeters: verticalOffset)
+    }
     private var ptpQueues: [PrinterQueue] {
         queues.filter { $0.isPTP910BT && $0.connection != .bluetooth }
     }
@@ -69,7 +86,14 @@ struct ContentView: View {
     private var paddingEntriesAreValid: Bool { isHorizontalPaddingEntryValid && isVerticalPaddingEntryValid }
     private var spacingEntriesAreValid: Bool { isLineSpacingEntryValid && isLetterSpacingEntryValid }
     private var rowFontSizeEntriesAreValid: Bool {
-        draft.template != .basicText || draft.basicLines.allSatisfy { !invalidRowFontSizeIDs.contains($0.id) }
+        switch draft.template {
+        case .basicText:
+            draft.basicLines.allSatisfy { !invalidRowFontSizeIDs.contains($0.id) }
+        case .titleDetail:
+            isTitleFontSizeEntryValid && isDetailFontSizeEntryValid
+        case .converter:
+            true
+        }
     }
     private var fontSizeEntriesAreValid: Bool {
         (draft.autoFontSize || isFontSizeEntryValid) && rowFontSizeEntriesAreValid
@@ -142,6 +166,25 @@ struct ContentView: View {
     }
 
     private var sidebar: some View {
+        GeometryReader { geometry in
+            VStack(spacing: 0) {
+                savedLabelsList
+                    .frame(minHeight: 0, maxHeight: .infinity)
+                if isPrinterMessageError, let outcomeMessage {
+                    SidebarErrorPane(message: outcomeMessage, maximumHeight: geometry.size.height * 0.35) {
+                        self.outcomeMessage = nil
+                        isPrinterMessageError = false
+                    }
+                }
+                printerPanel
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .bottom)
+        }
+        .navigationTitle("Quick Label")
+    }
+
+    private var savedLabelsList: some View {
         List {
             Section("Templates") {
                 ForEach(LabelTemplate.allCases) { template in
@@ -234,52 +277,60 @@ struct ContentView: View {
                 }
             }
 
-            Section {
-                HStack(spacing: 6) {
-                    Picker("Printer", selection: Binding(
-                        get: { printerSelection?.id ?? "" },
-                        set: { selectedPrinterID = $0 }
-                    )) {
-                        Text(availablePrinters.isEmpty ? "No printers found" : "Select printer").tag("")
-                        ForEach(availablePrinters) { printer in
-                            Text(printer.displayName).tag(printer.id)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .disabled(isPrinting || isRefreshing)
-
-                    Menu {
-                        Button("Refresh list", systemImage: "arrow.clockwise", action: refreshPrinters)
-                            .disabled(isRefreshing)
-                        Button("Bluetooth settings…", systemImage: "gearshape") {
-                            guard let url = URL(string: "x-apple.systempreferences:com.apple.Bluetooth"),
-                                  NSWorkspace.shared.open(url) else {
-                                showOutcome("Could not open Bluetooth Settings. Open it from System Settings.", isError: true)
-                                return
-                            }
-                        }
-                    } label: {
-                        Label("Printer actions", systemImage: "ellipsis")
-                            .labelStyle(.iconOnly)
-                    }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .help("Refresh the printer list or open Bluetooth settings.")
-                    .disabled(isPrinting)
-                }
-                printerDetails
-            } header: {
-                Label(printerSelection == nil ? "Printer" : printerHeading, systemImage: "printer")
-            }
-
-            Section("Tape settings") {
-                tapeSettings
-            }
         }
         .listStyle(.sidebar)
-        .navigationTitle("Quick Label")
+    }
+
+    private var printerPanel: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(printerSelection == nil ? "Printer" : printerHeading, systemImage: "printer")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                Picker("Printer", selection: Binding(
+                    get: { printerSelection?.id ?? "" },
+                    set: { selectedPrinterID = $0 }
+                )) {
+                    Text(availablePrinters.isEmpty ? "No printers found" : "Select printer").tag("")
+                    ForEach(availablePrinters) { printer in
+                        Text(printer.displayName).tag(printer.id)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .disabled(isPrinting || isRefreshing)
+
+                Menu {
+                    Button("Refresh list", systemImage: "arrow.clockwise", action: refreshPrinters)
+                        .disabled(isRefreshing)
+                    Button("Bluetooth settings…", systemImage: "gearshape") {
+                        guard let url = URL(string: "x-apple.systempreferences:com.apple.Bluetooth"),
+                              NSWorkspace.shared.open(url) else {
+                            showOutcome("Could not open Bluetooth Settings. Open it from System Settings.", isError: true)
+                            return
+                        }
+                    }
+                } label: {
+                    Label("Printer actions", systemImage: "ellipsis")
+                        .labelStyle(.iconOnly)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Refresh the printer list or open Bluetooth settings.")
+                .disabled(isPrinting)
+            }
+            printerDetails
+            Divider()
+            Text("Tape settings")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            tapeSettings
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.accentColor.opacity(0.05).background(Color(nsColor: .controlBackgroundColor)))
+        .overlay(alignment: .top) { Divider() }
     }
 
     private var editor: some View {
@@ -386,13 +437,8 @@ struct ContentView: View {
                                 .textFieldStyle(.roundedBorder)
                                 .focused($focusedBasicLineID, equals: lineID)
                             rowFormatting(bold: $line.bold, italic: $line.italic, underline: $line.underline)
-                            ValidatedNumberField("Default", value: $line.fontSize,
-                                                 isValid: rowFontSizeValidity(for: lineID),
-                                                 range: BasicTextLine.fontSizeRange)
-                                .frame(width: 64)
-                                .accessibilityLabel("Text row font size override")
-                                .help("Fixed size in points, even with Scale to fit. Clear to use the global size.")
-                            Text("pt").font(.caption).foregroundStyle(.secondary)
+                            rowFontSizeControl("Text row font size override", value: $line.fontSize,
+                                               isValid: rowFontSizeValidity(for: lineID))
                             Button {
                                 draft.basicLines.removeAll { $0.id == lineID }
                                 invalidRowFontSizeIDs.remove(lineID)
@@ -406,7 +452,7 @@ struct ContentView: View {
                         }
                     }
                     if !rowFontSizeEntriesAreValid {
-                        Text("Enter row font sizes from 6–48 pt, or clear a size to use the global setting.")
+                        Text("Enter row font sizes from 6–48 pt, or clear a size to use the default.")
                             .font(.caption)
                             .foregroundStyle(.red)
                     }
@@ -423,9 +469,16 @@ struct ContentView: View {
                     .buttonStyle(.borderless)
                 case .titleDetail:
                     labeledField("Title", text: $draft.title, bold: $draft.titleBold,
-                                 italic: $draft.titleItalic, underline: $draft.titleUnderline)
+                                 italic: $draft.titleItalic, underline: $draft.titleUnderline,
+                                 fontSize: $draft.titleFontSize, isFontSizeValid: $isTitleFontSizeEntryValid)
                     labeledField("Detail", text: $draft.detail, bold: $draft.detailBold,
-                                 italic: $draft.detailItalic, underline: $draft.detailUnderline)
+                                 italic: $draft.detailItalic, underline: $draft.detailUnderline,
+                                 fontSize: $draft.detailFontSize, isFontSizeValid: $isDetailFontSizeEntryValid)
+                    if !rowFontSizeEntriesAreValid {
+                        Text("Enter row font sizes from 6–48 pt, or clear a size to use the default.")
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    }
                 case .converter:
                     HStack {
                         Toggle("Vertical layout", isOn: $draft.converterVerticalLayout)
@@ -508,7 +561,7 @@ struct ContentView: View {
     private var previewCard: some View {
         GroupBox {
             VStack(spacing: 8) {
-                LabelPreview(layout: layout)
+                LabelPreview(layout: layout, paddingGuides: paddingGuides)
                     .frame(height: 124)
                     .frame(maxWidth: .infinity)
                     .background(Color(nsColor: .controlBackgroundColor))
@@ -546,7 +599,8 @@ struct ContentView: View {
                 Text("Label preview")
                     .font(.headline)
                 Spacer()
-                Text("Scaled to fit")
+                Text(paddingGuides == nil ? "Scaled to fit"
+                     : "Padding / print offset \(verticalOffset.formatted(.number.precision(.fractionLength(0...2)))) mm")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -580,6 +634,7 @@ struct ContentView: View {
                                  isValid: $isVerticalOffsetEntryValid, range: -18...18)
                 .id(calibrationResetID)
                 .frame(width: 64)
+                .focused($focusedPaddingField, equals: .offset)
             Text("mm").font(.caption).foregroundStyle(.secondary)
             Stepper("Vertical offset", value: $draft.verticalOffsetMillimeters, in: -18...18, step: 0.1)
                 .labelsHidden()
@@ -597,55 +652,58 @@ struct ContentView: View {
     private var typographySettings: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 8) {
-                Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 8) {
+                Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 8) {
                     GridRow {
-                        Text("Typeface").font(.caption)
-                        Picker("Typeface", selection: $draft.typeface) {
-                            ForEach(LabelTypeface.allCases) { face in
-                                Text(face.rawValue).tag(face)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Typeface").font(.caption)
+                            Picker("Typeface", selection: $draft.typeface) {
+                                ForEach(LabelTypeface.allCases) { face in
+                                    Text(face.rawValue).tag(face)
+                                }
+                            }
+                            .labelsHidden()
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Default font size").font(.caption)
+                            HStack(spacing: 6) {
+                                ValidatedNumberField("Default font size", value: fontSizeEntry,
+                                                     isValid: $isFontSizeEntryValid, range: 6...48)
+                                    .id(draft.autoFontSize)
+                                    .frame(width: 64)
+                                    .disabled(draft.autoFontSize)
+                                Text("pt").font(.caption).foregroundStyle(.secondary)
+                                Stepper("Default font size", value: $draft.fontSize, in: 6...48, step: 0.5)
+                                    .labelsHidden()
+                                    .disabled(draft.autoFontSize)
                             }
                         }
-                        .labelsHidden()
-                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     GridRow {
-                        Text("Font size").font(.caption)
-                        HStack(spacing: 6) {
-                            ValidatedNumberField("Font size", value: fontSizeEntry,
-                                                 isValid: $isFontSizeEntryValid, range: 6...48)
-                                .id(draft.autoFontSize)
-                                .frame(width: 64)
-                                .disabled(draft.autoFontSize)
-                            Text("pt").font(.caption).foregroundStyle(.secondary)
-                            Stepper("Font size", value: $draft.fontSize, in: 6...48, step: 0.5)
-                                .labelsHidden()
-                                .disabled(draft.autoFontSize)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Line spacing").font(.caption)
+                            HStack(spacing: 6) {
+                                ValidatedNumberField("Auto", value: $draft.lineSpacingPoints,
+                                                     isValid: $isLineSpacingEntryValid, range: LabelDraft.lineSpacingRange)
+                                    .frame(width: 64)
+                                    .accessibilityLabel("Line spacing")
+                                    .help("Extra gap between rows in points. Zero removes the gap; leave blank for automatic spacing.")
+                                Text("pt").font(.caption).foregroundStyle(.secondary)
+                            }
                         }
-                    }
-                    GridRow {
-                        Text("Line spacing").font(.caption)
-                        HStack(spacing: 6) {
-                            ValidatedNumberField("Auto", value: $draft.lineSpacingPoints,
-                                                 isValid: $isLineSpacingEntryValid, range: LabelDraft.lineSpacingRange)
-                                .frame(width: 64)
-                                .accessibilityLabel("Line spacing")
-                                .help("Extra gap between rows in points. Zero removes the gap; leave blank for automatic spacing.")
-                            Text("pt").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    GridRow {
-                        Text("Letter spacing").font(.caption)
-                        HStack(spacing: 6) {
-                            ValidatedNumberField("Letter spacing", value: $draft.letterSpacingPoints,
-                                                 isValid: $isLetterSpacingEntryValid, range: LabelDraft.letterSpacingRange)
-                                .frame(width: 64)
-                                .help("Negative values tighten character gaps without squeezing glyphs. Zero uses normal spacing.")
-                            Text("pt").font(.caption).foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Letter spacing").font(.caption)
+                            HStack(spacing: 6) {
+                                ValidatedNumberField("Letter spacing", value: $draft.letterSpacingPoints,
+                                                     isValid: $isLetterSpacingEntryValid, range: LabelDraft.letterSpacingRange)
+                                    .frame(width: 64)
+                                    .help("Negative values tighten character gaps without squeezing glyphs. Zero uses normal spacing.")
+                                Text("pt").font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                     }
                 }
                 if !draft.autoFontSize && !isFontSizeEntryValid {
-                    Text("Enter a font size between 6 and 48 pt.")
+                    Text("Enter a default font size between 6 and 48 pt.")
                         .font(.caption)
                         .foregroundStyle(.red)
                 }
@@ -706,13 +764,6 @@ struct ContentView: View {
                     Text("This disconnects the printer from Bluetooth, including other apps. No label will be resent.")
                 }
             }
-            if isPrinterMessageError, let outcomeMessage {
-                Text(outcomeMessage)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 4)
@@ -724,9 +775,11 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 8) {
                     paddingControl("Horizontal", value: $draft.horizontalPaddingMillimeters,
-                                   isValid: $isHorizontalPaddingEntryValid, range: LabelDraft.horizontalPaddingRange)
+                                   isValid: $isHorizontalPaddingEntryValid, range: LabelDraft.horizontalPaddingRange,
+                                   focus: .horizontal)
                     paddingControl("Vertical", value: $draft.verticalPaddingMillimeters,
-                                   isValid: $isVerticalPaddingEntryValid, range: LabelDraft.verticalPaddingRange)
+                                   isValid: $isVerticalPaddingEntryValid, range: LabelDraft.verticalPaddingRange,
+                                   focus: .vertical)
                     GridRow {
                         Text("Vertical offset").font(.caption)
                         verticalOffsetControl
@@ -761,16 +814,18 @@ struct ContentView: View {
             }
         }
         .controlSize(.small)
+        .onHover { isPaddingHovered = $0 }
     }
 
     private func paddingControl(_ title: String, value: Binding<Double>, isValid: Binding<Bool>,
-                                range: ClosedRange<Double>) -> some View {
+                                range: ClosedRange<Double>, focus: PaddingField) -> some View {
         GridRow {
             Text(title).font(.caption)
             HStack(spacing: 6) {
                 ValidatedNumberField("\(title) padding", value: value, isValid: isValid, range: range)
                     .id("\(title)-\(paddingResetID)")
                     .frame(width: 64)
+                    .focused($focusedPaddingField, equals: focus)
                 Text("mm").font(.caption).foregroundStyle(.secondary)
                 Stepper("\(title) padding", value: value, in: range, step: 0.1)
                     .labelsHidden()
@@ -779,7 +834,8 @@ struct ContentView: View {
     }
 
     private func labeledField(_ title: String, text: Binding<String>, bold: Binding<Bool>? = nil,
-                              italic: Binding<Bool>? = nil, underline: Binding<Bool>? = nil) -> some View {
+                              italic: Binding<Bool>? = nil, underline: Binding<Bool>? = nil,
+                              fontSize: Binding<Double?>? = nil, isFontSizeValid: Binding<Bool>? = nil) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title)
                 .font(.caption)
@@ -790,9 +846,22 @@ struct ContentView: View {
                 if let bold, let italic, let underline {
                     rowFormatting(bold: bold, italic: italic, underline: underline)
                 }
+                if let fontSize, let isFontSizeValid {
+                    rowFontSizeControl("\(title) font size override", value: fontSize, isValid: isFontSizeValid)
+                }
             }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private func rowFontSizeControl(_ title: String, value: Binding<Double?>, isValid: Binding<Bool>) -> some View {
+        HStack(spacing: 6) {
+            ValidatedNumberField("Default", value: value, isValid: isValid, range: BasicTextLine.fontSizeRange)
+                .frame(width: 64)
+                .accessibilityLabel(title)
+                .help("Fixed size in points, even with Scale to fit. Clear to inherit the template's default sizing.")
+            Text("pt").font(.caption).foregroundStyle(.secondary)
+        }
     }
 
     private func rowFormatting(bold: Binding<Bool>, italic: Binding<Bool>, underline: Binding<Bool>) -> some View {
@@ -1010,6 +1079,53 @@ struct ContentView: View {
     }
 }
 
+private struct SidebarErrorPane: View {
+    let message: String
+    let maximumHeight: CGFloat
+    let dismiss: () -> Void
+    @State private var messageHeight: CGFloat = 0
+    @State private var headerHeight: CGFloat = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("Error", systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.red)
+                Spacer(minLength: 4)
+                Button(action: dismiss) {
+                    Image(systemName: "xmark")
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Dismiss error")
+                .accessibilityIdentifier("dismiss-error")
+                .help("Dismiss error")
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
+            ScrollView {
+                errorText
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { messageHeight = $0 }
+            }
+            // Reserve the header, 8 pt gap, and 12 pt top/bottom insets.
+            .frame(height: min(messageHeight, max(0, maximumHeight - headerHeight - 32)))
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.red.opacity(0.06).background(Color(nsColor: .controlBackgroundColor)))
+        .overlay(alignment: .top) { Divider() }
+    }
+
+    private var errorText: some View {
+        Text(message)
+            .font(.caption)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .textSelection(.enabled)
+    }
+}
+
 private struct SettingsSectionStyle: GroupBoxStyle {
     func makeBody(configuration: Configuration) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -1096,46 +1212,6 @@ private struct ValidatedNumberField: View {
         guard input.range(of: pattern, options: .regularExpression) != nil,
               let number = try? Double(input, format: .number, lenient: false), number.isFinite else { return nil }
         return number
-    }
-}
-
-private struct LabelPreview: NSViewRepresentable {
-    let layout: LabelLayout
-
-    func makeNSView(context: Context) -> LabelPreviewView {
-        let view = LabelPreviewView()
-        view.wantsLayer = true
-        return view
-    }
-
-    func updateNSView(_ view: LabelPreviewView, context: Context) {
-        view.labelLayout = layout
-    }
-}
-
-private final class LabelPreviewView: NSView {
-    var labelLayout: LabelLayout? {
-        didSet { needsDisplay = true }
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        guard let layout = labelLayout, let context = NSGraphicsContext.current?.cgContext else { return }
-        let available = bounds.insetBy(dx: 10, dy: 10)
-        guard available.width > 0, available.height > 0,
-              layout.pageWidthPoints.isFinite, layout.pageWidthPoints > 0,
-              layout.pageHeightPoints.isFinite, layout.pageHeightPoints > 0 else { return }
-        let scale = min(available.width / layout.pageWidthPoints, available.height / layout.pageHeightPoints)
-        context.saveGState()
-        defer { context.restoreGState() }
-        context.translateBy(
-            x: bounds.midX - layout.pageWidthPoints * scale / 2,
-            y: bounds.midY - layout.pageHeightPoints * scale / 2
-        )
-        context.scaleBy(x: scale, y: scale)
-        LabelPDFRenderer.draw(layout, in: context)
-        context.setStrokeColor(NSColor.separatorColor.cgColor)
-        context.setLineWidth(1 / scale)
-        context.stroke(CGRect(x: 0, y: 0, width: layout.pageWidthPoints, height: layout.pageHeightPoints))
     }
 }
 
